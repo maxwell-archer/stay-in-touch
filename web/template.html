@@ -439,7 +439,7 @@ svg .lbl { fill: var(--ink); font-weight: 600; }
   </div>
 </main>
 
-<footer class="wrap">Built on Stay in Touch Design System v2.0 “Navy wireframe” · CRM/Design System · data read 16 Oct 2026 · rings from CRM/rings.csv</footer>
+<footer class="wrap">Built on Stay in Touch Design System v2.0 “Navy wireframe” · CRM/Design System · data read <span id="footBuilt"></span> · rings from CRM/rings.csv</footer>
 <div class="toast" id="toast" hidden role="status"><span id="toastText"></span><button class="btn btn--quiet" id="undo">Undo</button></div>
 
 <script>
@@ -482,7 +482,12 @@ var WEEKLY = __WEEKLY__;
   var badge = function (s) { var d = ST[s]; return '<span class="badge ' + d[2] + '">' + ic(d[1]) + d[0] + '</span>'; };
   var initials = function (n) { return n.replace(/\(.*?\)/g, "").trim().split(/\s+/).slice(0, 2).map(function (w) { return w[0]; }).join("").toUpperCase(); };
   var MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-  var fdate = function (iso) { if (!iso) return ""; var d = iso.split("-"); return +d[2] + " " + MON[+d[1] - 1] + (d[0] !== "2026" ? " " + d[0] : ""); };
+  var BUILT = "__BUILT__", DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  var localDay = function (d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); };
+  var bParts = BUILT.split("-").map(Number), bDay = bParts[2] + " " + MON[bParts[1] - 1], bDow = DOW[new Date(bParts[0], bParts[1] - 1, bParts[2]).getDay()];
+  var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  $("footBuilt").textContent = bDay + " " + bParts[0];
+  var fdate = function (iso) { if (!iso) return ""; var d = iso.split("-"); return +d[2] + " " + MON[+d[1] - 1] + (+d[0] !== bParts[0] ? " " + d[0] : ""); };
   var chName = { text: "Text", whatsapp: "WhatsApp", call: "Call", email: "Email", calendar: "Calendar", voice: "Voice memo", inperson: "In person", other: "Another app" };
   var chIcon = { text: "text", whatsapp: "text", call: "phone", email: "email", calendar: "calendar", voice: "mic", inperson: "users", other: "text" };
   var choices = function (name, mode) { return '<span class="small ink2">' + (mode === "log" ? "How'd you connect?" : "How'd you reply?") + '</span>' + ["voice", "call", "inperson", "other"].map(function (c) { return '<button class="choice" data-log="' + esc(name) + '" data-ch="' + c + '">' + ic(chIcon[c]) + chName[c] + '</button>'; }).join(""); };
@@ -519,7 +524,7 @@ var WEEKLY = __WEEKLY__;
   // screens
   var screens = {
     rings: function (only) {
-      $("screenTitle").textContent = "Rings"; $("screenMeta").textContent = "16 Oct";
+      $("screenTitle").textContent = "Rings"; $("screenMeta").textContent = bDay;
       var splash = '<div class="splash">' + RINGS.map(function (r) {
         var a = inRing(r), live = a.filter(function (p) { return p.state === "live"; }).length, pct = Math.round(live / a.length * 100);
         return '<button class="sring" data-ring="' + r + '" aria-pressed="' + (only === r) + '"><span class="sring__name">' + r + '</span><span class="sring__pct">' + pct + '%</span><span class="sring__line"><i style="width:' + pct + '%"></i></span><span class="sring__meta">' + live + ' of ' + a.length + ' · cap ' + CAP[r] + '</span>' + (a.filter(urgent).length ? '<span class="sring__urgent">' + ic("alert") + a.filter(urgent).length + ' been a while</span>' : '') + '</button>';
@@ -531,7 +536,7 @@ var WEEKLY = __WEEKLY__;
         '<p class="cap ink3">Counts texts, voice memos, WhatsApp, calls, email and calendar. Can\'t see Slack, social DMs, or time together nobody texted about.</p>';
     },
     week: function () {
-      $("screenTitle").textContent = "This week"; $("screenMeta").textContent = "Sun 18 Oct";
+      $("screenTitle").textContent = "This week"; $("screenMeta").textContent = bDow + " " + bDay;
       var turns = DATA.filter(function (p) { return (p.turn || p.doneWeek) && !p.snoozed && !p.rest; }).sort(function (a, b) { return (urgent(b) - urgent(a)) || RINGS.indexOf(a.ring) - RINGS.indexOf(b.ring) || b.since_me - a.since_me; });
       var picks = turns.slice(0, 3), waiting = turns.length - 3;
       return '<div class="progress" aria-live="polite"><span class="small"><b id="doneCount">0 of 3</b> this week</span><div class="track"><i id="doneBar" style="width:0%"></i></div></div>' +
@@ -539,7 +544,7 @@ var WEEKLY = __WEEKLY__;
           return '<article class="pick is-turn' + (urgent(p) ? " is-urgent" : "") + '"><div class="pick__top"><h3>' + esc(p.name) + '</h3>' + pbadge(p) + '</div><span class="src-chip">' + ic(chIcon[p.turn_channel]) + chName[p.turn_channel] + ' · ' + fdate(p.turn_date) + ' · <span class="ring">' + p.ring + '</span></span><p class="small ink2">' + wrote(p.turn_channel) + ' and is waiting on you. ' + p.since_me + ' days since you were last in touch.</p><div class="actions"><button class="btn btn--primary' + (p.doneWeek ? ' is-done' : '') + '" data-done="' + esc(p.name) + '">' + (p.doneWeek ? 'Done' : 'Mark done') + '</button><button class="btn" data-other="' + esc(p.name) + '">Replied another way</button><button class="btn btn--quiet" data-snooze="' + esc(p.name) + '">Snooze 2 weeks</button></div><div class="choices" hidden></div></article>';
         }).join("") +
         '<div class="callout callout--info"><span>' + waiting + ' more after these. They\'ll show up as you clear the top three.</span></div>' +
-        '<div class="nudge"><span class="cap ink3 mono">The text you\'d get · Tue 12:30</span><span class="nudge__text">' + esc(picks[0].name.replace(/\s*\(.*\)$/, "").split(" ")[0]) + ' wrote you on ' + fdate(picks[0].turn_date) + '. Your turn.</span></div>' +
+        '<div class="nudge"><span class="cap ink3 mono">The text you\'d get · weekdays 12:30</span><span class="nudge__text">' + esc(picks[0].name.replace(/\s*\(.*\)$/, "").split(" ")[0]) + ' wrote you on ' + fdate(picks[0].turn_date) + '. Your turn.</span></div>' +
         '<article class="pick"><div class="pick__top"><h3>' + ic("plane") + ' San Francisco</h3><span class="badge b-nodata">Example</span></div><p class="small ink2">When a trip lands on your calendar, the people you know there show up a week before you go. Like texting a friend there a week before you land. Add cities to people to turn this on.</p></article>';
     },
     people: function (filter) {
@@ -551,10 +556,10 @@ var WEEKLY = __WEEKLY__;
     report: function () {
       $("screenTitle").textContent = "Report"; $("screenMeta").textContent = "Emailed monthly";
       var lines = RINGS.map(function (r) { var a = inRing(r), live = a.filter(function (p) { return p.state === "live"; }).length; return '<tr><td>' + r + '</td><td class="r">' + live + ' / ' + a.length + '</td><td class="r">' + Math.round(live / a.length * 100) + '%</td></tr>'; }).join("");
-      return '<div class="email"><div class="email__meta"><span>To <b>maxwell@archerroad.co</b></span><span>Subject <b>Stay in Touch · October 2026</b></span></div>' +
-        '<p><b>First one. Next month I\'ll compare against these numbers.</b></p>' +
+      return '<div class="email"><div class="email__meta"><span>To <b>maxwell@archerroad.co</b></span><span>Subject <b>Stay in Touch · ' + MONTHS[bParts[1] - 1] + ' ' + bParts[0] + '</b></span></div>' +
+        '<p><b>Where things stand as of ' + bDay + '.</b></p>' +
         '<table class="dt"><thead><tr><th>Ring</th><th class="r">In touch</th><th class="r">Share</th></tr></thead><tbody>' + lines + '</tbody></table>' +
-        '<ul><li>' + totalTurn + ' people are waiting on a reply from you.</li><li>You have room for 2 more in your Inner ring.</li><li>I couldn\'t find ' + DATA.filter(function (p) { return p.state === "nodata"; }).length + ' of your people anywhere. Worth linking their contact cards.</li><li>A number that isn\'t in your contacts has texted you 33 times since July. Who is it?</li></ul>' +
+        '<ul><li>' + totalTurn + ' people are waiting on a reply from you.</li>' + (CAP.Inner > inRing("Inner").length ? '<li>You have room for ' + (CAP.Inner - inRing("Inner").length) + ' more in your Inner ring.</li>' : '') + '<li>I couldn\'t find ' + DATA.filter(function (p) { return p.state === "nodata"; }).length + ' of your people anywhere. Worth linking their contact cards.</li></ul>' +
         '<p>Did you see anyone in person this month who isn\'t in here? Just reply with their name.</p><p class="ink3">Reply "pause" to stop these.</p></div>';
     }
   };
@@ -582,7 +587,7 @@ var WEEKLY = __WEEKLY__;
   };
 
   // ---------- saved actions (db capability; page works without it) ----------
-  var BUILT = "__BUILT__", TODAY = new Date().toISOString().slice(0, 10), DB = null, ACT = {}, chain = {};
+  var TODAY = localDay(new Date()), DB = null, ACT = {}, chain = {};
   var slug = function (n) { return n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 120) || "x"; };
   var byName = function (n) { return DATA.filter(function (x) { return x.name === n; })[0]; };
   var dayDiff = function (a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 864e5); };
@@ -663,7 +668,7 @@ var WEEKLY = __WEEKLY__;
     if (lg) {
       var who = DATA.filter(function (x) { return x.name === lg.dataset.log; })[0], c = lg.dataset.ch, snap = JSON.stringify(who), prevL = prevOf(who.name);
       save(who.name, { logged: { channel: c, date: TODAY } });
-      who.turn = false; who.channels = who.channels || {}; who.channels[c] = "2026-10-16"; who.last = "2026-10-16"; who.days = 0; who.channel = c; who.state = "live"; who.seen = who.ring; who.since_me = 0;
+      who.turn = false; who.channels = who.channels || {}; who.channels[c] = TODAY; who.last = TODAY; who.days = 0; who.channel = c; who.state = "live"; who.seen = who.ring; who.since_me = 0;
       var card = lg.closest(".pick"), box2 = lg.parentNode;
       if (card) {
         var db = card.querySelector("[data-done]"); box2.hidden = true;
@@ -704,7 +709,7 @@ var WEEKLY = __WEEKLY__;
   var renderOverview = function () {
     var totalTurnNow = DATA.filter(function (p) { return p.turn; }).length, urgNow = DATA.filter(urgent).length;
     var W = WEEKLY;
-    $("ovStamp").textContent = "Updated Fri 16 Oct" + (W ? " · trends go back to " + W.weeks[0].label : "");
+    $("ovStamp").textContent = "Updated " + bDow + " " + bDay + (W ? " · trends go back to " + W.weeks[0].label : "");
     var reachedNow = W ? W.weeks[W.weeks.length - 1].reached : null;
     var quiet = DATA.filter(function (p) { return p.state === "drifting" || p.state === "dormant"; }).length;
     $("today").innerHTML =
