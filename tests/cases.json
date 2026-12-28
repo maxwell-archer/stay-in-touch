@@ -1,0 +1,16 @@
+{
+ "thresholds": {"Inner": 7, "Close": 21, "Keep": 60, "Wide": 180},
+ "cases": [
+  {"ring": "Inner", "days": 7, "turn": false, "since_me": 7, "state": "live", "seen": "Inner", "urgent": false},
+  {"ring": "Inner", "days": 8, "turn": false, "since_me": 8, "state": "drifting", "seen": "Close", "urgent": false},
+  {"ring": "Inner", "days": 15, "turn": false, "since_me": 15, "state": "dormant", "seen": "Close", "urgent": true},
+  {"ring": "Close", "days": 42, "turn": false, "since_me": 42, "state": "drifting", "seen": "Keep", "urgent": false},
+  {"ring": "Close", "days": 43, "turn": false, "since_me": 43, "state": "dormant", "seen": "Keep", "urgent": true},
+  {"ring": "Keep", "days": 121, "turn": false, "since_me": 121, "state": "dormant", "seen": "Wide", "urgent": false},
+  {"ring": "Keep", "days": 1, "turn": true, "since_me": 60, "state": "live", "seen": "Inner", "urgent": true},
+  {"ring": "Keep", "days": 1, "turn": true, "since_me": 59, "state": "live", "seen": "Inner", "urgent": false},
+  {"ring": "Wide", "days": 361, "turn": false, "since_me": null, "state": "dormant", "seen": "none", "urgent": false},
+  {"ring": "Wide", "days": 20, "turn": true, "since_me": null, "state": "live", "seen": "Close", "urgent": false},
+  {"ring": "Close", "days": null, "turn": false, "since_me": null, "state": "nodata", "seen": null, "urgent": false}
+ ]
+}

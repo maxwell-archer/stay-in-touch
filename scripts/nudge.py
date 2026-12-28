@@ -2,12 +2,16 @@
 
 Runs from launchd at the configured time. Reads data/picks.json (written by
 build.py each Sunday) and data/handles.json, skips anyone Maxwell has
-messaged or called since the picks were built, and sends at most one
-iMessage per day to his own number via Messages. Never texts anyone else.
+messaged or called since the picks were built, plus anyone he marked done,
+logged or snoozed in the app (data/actions.json, refreshed each weekday), and
+sends at most one iMessage per day to his own number. Never texts anyone else.
 """
 import datetime as dt, json, os, shutil, sqlite3, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+from rules import handled_since
+
 DATA = os.path.join(ROOT, "data")
 CFG = json.load(open(os.path.join(ROOT, "config.json")))
 APPLE = 978307200
@@ -71,6 +75,19 @@ def send(text, to):
     subprocess.run(["osascript", "-e", script, text, to], check=True, timeout=60)
 
 
+def choose(picks, handles, actions, sent, today):
+    """The first pick still worth a text, or None."""
+    built = picks.get("built", today)
+    acts = {a["name"]: a for a in actions.values() if isinstance(a, dict) and a.get("name")}
+    for p in picks.get("picks", []):
+        if p["name"] in sent or handled_since(acts.get(p["name"]), built, today):
+            continue
+        if contacted_since(handles.get(p["name"], []), dt.date.fromisoformat(built)):
+            continue
+        return p
+    return None
+
+
 def main(dry=False):
     n = CFG["nudge"]
     if not n.get("enabled") and not dry:
@@ -82,23 +99,17 @@ def main(dry=False):
     if log.get("last") == str(today) and not dry:
         return
     picks = load("picks.json", {})
-    built = dt.date.fromisoformat(picks.get("built", str(today)))
-    handles = load("handles.json", {})
-    sent_before = set(log.get("sent", {}).get(picks.get("built", ""), []))
-    for p in picks.get("picks", []):
-        if p["name"] in sent_before:
-            continue
-        if contacted_since(handles.get(p["name"], []), built):
-            continue
-        text = p["nudge"]
-        if dry:
-            print("would send:", text); return
-        send(text, load("local.json", {})["nudge_to"])
-        log["last"] = str(today)
-        log.setdefault("sent", {}).setdefault(picks["built"], []).append(p["name"])
-        json.dump(log, open(LOG, "w"), indent=1)
-        print("sent:", text); return
-    print("nothing to nudge")
+    sent = set(log.get("sent", {}).get(picks.get("built", ""), []))
+    p = choose(picks, load("handles.json", {}), load("actions.json", {}), sent, str(today))
+    if not p:
+        print("nothing to nudge"); return
+    if dry:
+        print("would send:", p["nudge"]); return
+    send(p["nudge"], load("local.json", {})["nudge_to"])
+    log["last"] = str(today)
+    log.setdefault("sent", {}).setdefault(picks["built"], []).append(p["name"])
+    json.dump(log, open(LOG, "w"), indent=1)
+    print("sent:", p["nudge"])
 
 
 if __name__ == "__main__":

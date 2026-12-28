@@ -15,11 +15,12 @@ Usage: python3 build.py [--date YYYY-MM-DD]
 import csv, datetime as dt, json, os, sys
 from collections import Counter
 
+from rules import RINGS as ORDER, classify, is_urgent, logs_of, seen_as
+
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data")
 CFG = json.load(open(os.path.join(ROOT, "config.json")))
 TH = CFG["thresholds_days"]
-ORDER = ["Inner", "Close", "Keep", "Wide"]
 MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 D = lambda s: dt.date.fromisoformat(s[:10]) if s else None
 T = D(sys.argv[sys.argv.index("--date") + 1]) if "--date" in sys.argv else dt.date.today()
@@ -72,11 +73,12 @@ for n in names:
     for x in cal.get(n, []):
         d = D(x)
         if d <= T: ch["calendar"].add(d); mine.add(d)
-    lg = (acts.get(n) or {}).get("logged")
-    if lg and lg.get("date") and D(lg["date"]) <= T:
-        d = D(lg["date"]); ch["logged"].add(d); mine.add(d)
+    for lg in logs_of(acts.get(n)):
+        d = D(lg["date"])
+        if d <= T: ch["logged"].add(d); mine.add(d)
     contact = set().union(*ch.values())
-    P[n] = dict(ch=ch, contact=sorted(contact), mine=sorted(mine), theirs=theirs)
+    # "Mark done" means he answered somewhere we can't see: it settles anything they'd sent by then
+    P[n] = dict(ch=ch, contact=sorted(contact), mine=sorted(mine), theirs=theirs, done=D((acts.get(n) or {}).get("done")))
 
 
 def last_le(arr, w):
@@ -88,16 +90,17 @@ def last_le(arr, w):
 
 
 def state_at(n, w):
-    ring = rings[n]; th = TH[ring]; p = P[n]
+    ring = rings[n]; p = P[n]
     lc = last_le(p["contact"], w)
     days = (w - lc).days if lc else None
-    st = "nodata" if days is None else "live" if days <= th else "drifting" if days <= 2 * th else "dormant"
+    st = classify(days, ring, TH)
     lm = last_le(p["mine"], w)
     tds = sorted(d for d in p["theirs"] if d <= w)
     lt = tds[-1] if tds else None
-    turn = bool(lt and (lm is None or lt > lm) and (w - lt).days <= 60 and (lm is None or (w - lm).days >= 7))
+    turn = bool(lt and (lm is None or lt > lm) and (w - lt).days <= 60 and (lm is None or (w - lm).days >= 7)
+                and not (p["done"] and lt <= p["done"] <= w))
     since_me = (w - lm).days if lm else None
-    urgent = (turn and since_me is not None and since_me >= th) or (st == "dormant" and ring in ("Inner", "Close"))
+    urgent = is_urgent(ring, st, turn, since_me, TH)
     return dict(state=st, turn=turn, days=days, last=lc, lm=lm, lt=lt, since_me=since_me, urgent=urgent)
 
 
@@ -109,7 +112,7 @@ for n in ringed:
     s = state_at(n, T); p = P[n]
     lastch = {k: max(v) for k, v in p["ch"].items() if v}
     best = max(lastch.items(), key=lambda kv: kv[1])[0] if lastch else None
-    seen = None if s["days"] is None else next((k for k in ORDER if s["days"] <= TH[k]), "none")
+    seen = seen_as(s["days"], TH)
     g = D(groups.get(n))
     out.append(dict(name=n, ring=rings[n], state=s["state"], turn=s["turn"],
                     turn_channel=p["theirs"][s["lt"]] if s["turn"] else None,
@@ -221,12 +224,12 @@ WEEKLY = dict(weeks=weeks, movers=movers[:12], heat=heat, gaps=gaps, cards=cards
 
 # ---------- picks for the week + nudge ----------
 def urgent_now(o):
-    return (o["turn"] and o["since_me"] is not None and o["since_me"] >= TH[o["ring"]]) or (o["state"] == "dormant" and o["ring"] in ("Inner", "Close"))
+    return is_urgent(o["ring"], o["state"], o["turn"], o["since_me"], TH)
 
 
 def parked(n):
     a = acts.get(n) or {}
-    return a.get("rest") or (a.get("snoozeUntil") and a["snoozeUntil"] > str(T))
+    return bool(a.get("snoozeUntil") and a["snoozeUntil"] > str(T))
 
 
 turns = sorted([o for o in out if o["turn"] and not parked(o["name"])],
@@ -252,10 +255,23 @@ json.dump(dict(built=str(T), size=size, live=live, live_pct={r: round(live[r] / 
                artifact_url=CFG["artifact_url"]), open(os.path.join(DATA, "summary.json"), "w"), indent=1)
 
 # ---------- page ----------
+def js(v):
+    """JSON that is safe inside a <script> tag."""
+    return json.dumps(v, ensure_ascii=False).replace("<", "\\u003c")
+
+
+def web(name):
+    return open(os.path.join(ROOT, "web", name)).read()
+
+
 os.makedirs(os.path.join(ROOT, "dist"), exist_ok=True)
-page = open(os.path.join(ROOT, "web", "template.html")).read()
-for k, v in (("__DATA__", json.dumps(out, ensure_ascii=False)), ("__WEEKLY__", json.dumps(WEEKLY, ensure_ascii=False)), ("__BUILT__", str(T))):
-    assert k in page, f"template is missing {k}"
+page = web("template.html")
+rules_cfg = dict(thresholds=TH, caps=CFG["caps"])
+parts = [("/*__CSS__*/", web("app.css")), ("/*__LOGIC__*/", web("logic.js")), ("/*__APP__*/", web("app.js")),
+         ("/*__OVERVIEW__*/", web("overview.js")), ("__CONFIG__", js(rules_cfg)), ("__PICKS__", js([p["name"] for p in picks])),
+         ("__BUILT__", str(T)), ("__WEEKLY__", js(WEEKLY)), ("__DATA__", js(out))]
+for k, v in parts:
+    assert page.count(k) == 1, f"expected {k} once in the page, found {page.count(k)}"
     page = page.replace(k, v)
 open(os.path.join(ROOT, "dist", "stay-in-touch.html"), "w").write(page)
 print(f"built {T}: {len(out)} ringed people, live {live}, waiting {sum(o['turn'] for o in out)}, picks {[p['name'] for p in picks]}")
